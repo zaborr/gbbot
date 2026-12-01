@@ -27,3 +27,14 @@ describe('phone country code', () => {
     expect(mergeDelivery(address, [{ phoneCode: '+34', phone: '600' }])).toMatchObject({ phoneCode: '+34', phone: '600' });
   });
 });
+
+describe('countries list', () => {
+  it('main country first for shared codes; every code splits back', async () => {
+    const { PHONE_COUNTRIES, countryForCode, codeForCountry } = await import('./countries.js');
+    expect(countryForCode('+1')).toBe('US');
+    expect(countryForCode('+44')).toBe('GB');
+    expect(codeForCountry('ES')).toBe('+34');
+    expect(new Set(PHONE_COUNTRIES.map((c) => c.iso)).size).toBe(PHONE_COUNTRIES.length);
+    for (const c of PHONE_COUNTRIES) expect(splitPhone({ phone: `${c.code} 600` }).code).toBe(c.code);
+  });
+});

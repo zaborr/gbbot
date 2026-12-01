@@ -401,6 +401,8 @@ export interface DeliveryAddress {
   country: string;
   /** The phone's country code ('+34'); orders from before it had it inside `phone`, if at all. */
   phoneCode?: string;
+  /** The country picked for it in the list ('ES'; several share some codes). */
+  phoneCountry?: string;
   /** The phone number, without the country code. */
   phone: string;
   notes: string;
@@ -410,6 +412,7 @@ export interface DeliveryAddress {
 export interface DeliveryExtra {
   email?: string;
   phoneCode?: string;
+  phoneCountry?: string;
   phone?: string;
   notes?: string;
 }
@@ -431,6 +434,7 @@ export function mergeDelivery(address: DeliveryAddress, extras: readonly Deliver
     if (phone && !merged.phone.trim()) {
       merged.phone = phone;
       if (extra.phoneCode?.trim()) merged.phoneCode = extra.phoneCode.trim();
+      if (extra.phoneCountry?.trim()) merged.phoneCountry = extra.phoneCountry.trim();
     }
     if (notes) merged.notes = merged.notes.trim() ? `${merged.notes.trim()}\n${notes}` : notes;
   }

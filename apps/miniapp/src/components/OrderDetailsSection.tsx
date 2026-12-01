@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Cell, Section } from '@telegram-apps/telegram-ui';
 import { fullPhone, mergeDelivery, type DeliveryAddress, type DeliveryExtra, type Order, type ShopConfig } from '@tma-shop/shared';
 import { Input, Textarea } from './Field.js';
-import { EMAIL_RE, phoneCodeInput, phoneInput } from './AddressForm.js';
+import { EMAIL_RE, PhoneCountrySelect, phoneInput } from './AddressForm.js';
 import { api, ApiClientError } from '../api/client.js';
 import { cryptoAvailable, encryptAddress, loadOrderDetails, saveOrderDetails } from '../lib/addressCrypto.js';
 import { t } from '../i18n/index.js';
@@ -42,6 +42,7 @@ export function OrderDetailsSection({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function OrderDetailsSection({
     try {
       const extra: DeliveryExtra = {
         ...(askEmail && email.trim() ? { email: email.trim() } : {}),
-        ...(askPhone && phone.trim() ? { phoneCode, phone: phone.trim() } : {}),
+        ...(askPhone && phone.trim() ? { phoneCode, phoneCountry, phone: phone.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
       await api.addOrderDetails(order.id, await encryptAddress(extra, shop.addressPublicKey, shop.addressKeyFingerprint));
@@ -75,6 +76,7 @@ export function OrderDetailsSection({
       setEmail('');
       setPhone('');
       setPhoneCode('');
+      setPhoneCountry('');
       setNotes('');
       setAdding(false);
       setDone(true);
@@ -128,14 +130,14 @@ export function OrderDetailsSection({
           )}
           {askPhone && (
             <>
-              <Input
+              <PhoneCountrySelect
                 header={t('details.phoneCode')}
-                type="tel"
-                placeholder="+34"
-                autoComplete="tel-country-code"
-                value={phoneCode}
-                status={codeMissing ? 'error' : 'default'}
-                onChange={(e) => setPhoneCode(phoneCodeInput(e.target.value))}
+                value={{ phoneCode, phoneCountry }}
+                invalid={codeMissing}
+                onChange={(next) => {
+                  setPhoneCode(next.phoneCode);
+                  setPhoneCountry(next.phoneCountry);
+                }}
               />
               <Input
                 header={t('orderDetails.phone')}
@@ -144,8 +146,9 @@ export function OrderDetailsSection({
                 autoComplete="tel-national"
                 value={phone}
                 onChange={(e) => {
-                  const next = phoneInput({ phoneCode }, e.target.value);
+                  const next = phoneInput({ phoneCode, phoneCountry }, e.target.value);
                   setPhoneCode(next.phoneCode);
+                  setPhoneCountry(next.phoneCountry);
                   setPhone(next.phone);
                 }}
               />

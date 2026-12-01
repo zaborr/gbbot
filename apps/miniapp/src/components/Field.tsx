@@ -41,3 +41,17 @@ export function Textarea({
     </div>
   );
 }
+
+/** A drop-down list with the same label and box as the text fields. */
+export function Select({
+  header,
+  className,
+  ...props
+}: ComponentProps<'select'> & { header?: ReactNode }): React.JSX.Element {
+  return (
+    <div className="tma-field-wrap">
+      {header ? <Label>{header}</Label> : null}
+      <select className={fieldClass(className ? `tma-select ${className}` : 'tma-select')} {...props} />
+    </div>
+  );
+}
