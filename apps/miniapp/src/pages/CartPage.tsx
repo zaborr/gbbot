@@ -24,6 +24,7 @@ import {
   detailsProblem,
   effectiveFields,
   EMPTY_ADDRESS,
+  withPhoneCode,
 } from '../components/AddressForm.js';
 import {
   cryptoAvailable,
@@ -66,7 +67,7 @@ export function CartPage(): React.JSX.Element {
   const askDetails = needsShipping || (asksDetails(fields) && Boolean(shop.data?.addressPublicKey));
   const [address, setAddress] = useState<DeliveryAddress>(() => {
     const saved = loadSavedAddress();
-    if (saved) return { ...EMPTY_ADDRESS, ...saved };
+    if (saved) return withPhoneCode({ ...EMPTY_ADDRESS, ...saved });
     const name = user?.firstName ?? '';
     return { ...EMPTY_ADDRESS, name };
   });

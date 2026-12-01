@@ -399,6 +399,9 @@ export interface DeliveryAddress {
   city: string;
   region: string;
   country: string;
+  /** The phone's country code ('+34'); orders from before it had it inside `phone`, if at all. */
+  phoneCode?: string;
+  /** The phone number, without the country code. */
   phone: string;
   notes: string;
 }
@@ -406,6 +409,7 @@ export interface DeliveryAddress {
 /** What a customer can add to an order later: only these, and only to fill gaps. */
 export interface DeliveryExtra {
   email?: string;
+  phoneCode?: string;
   phone?: string;
   notes?: string;
 }
@@ -424,10 +428,52 @@ export function mergeDelivery(address: DeliveryAddress, extras: readonly Deliver
     const phone = extra.phone?.trim() ?? '';
     const notes = extra.notes?.trim() ?? '';
     if (email && !merged.email?.trim()) merged.email = email;
-    if (phone && !merged.phone.trim()) merged.phone = phone;
+    if (phone && !merged.phone.trim()) {
+      merged.phone = phone;
+      if (extra.phoneCode?.trim()) merged.phoneCode = extra.phoneCode.trim();
+    }
     if (notes) merged.notes = merged.notes.trim() ? `${merged.notes.trim()}\n${notes}` : notes;
   }
   return merged;
+}
+
+/** Country calling codes (ITU), to split a number typed with its country code. */
+const CALLING_CODES = new Set(
+  (
+    '1 7 20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58 60 61 62 63 64 65 66 ' +
+    '81 82 84 86 90 91 92 93 94 95 98 211 212 213 216 218 220 221 222 223 224 225 226 227 228 229 230 231 ' +
+    '232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 ' +
+    '257 258 260 261 262 263 264 265 266 267 268 269 290 291 297 298 299 350 351 352 353 354 355 356 357 ' +
+    '358 359 370 371 372 373 374 375 376 377 378 379 380 381 382 383 385 386 387 389 420 421 423 500 501 ' +
+    '502 503 504 505 506 507 508 509 590 591 592 593 594 595 596 597 598 599 670 672 673 674 675 676 677 ' +
+    '678 679 680 681 682 683 685 686 687 688 689 690 691 692 850 852 853 855 856 880 886 960 961 962 963 ' +
+    '964 965 966 967 968 970 971 972 973 974 975 976 977 992 993 994 995 996 998'
+  ).split(' '),
+);
+
+/**
+ * A phone as country code ('+34', or '' when unknown) and number, for couriers
+ * that ask for them apart. A number typed with its code (+34…, 0034…) in the
+ * one field older orders had is split here.
+ */
+export function splitPhone(a: { phone: string; phoneCode?: string | undefined }): { code: string; number: string } {
+  const phone = a.phone.trim();
+  const code = (a.phoneCode ?? '').replace(/\D/g, '');
+  if (code !== '') return { code: `+${code}`, number: phone };
+  const international = /^(\+|00)/.exec(phone);
+  if (!international) return { code: '', number: phone };
+  const digits = phone.slice(international[0].length).replace(/\D/g, '');
+  for (const length of [3, 2, 1]) {
+    const head = digits.slice(0, length);
+    if (CALLING_CODES.has(head)) return { code: `+${head}`, number: digits.slice(length) };
+  }
+  return { code: '', number: phone };
+}
+
+/** The phone in one line: '+34 600 123 456'. */
+export function fullPhone(a: { phone: string; phoneCode?: string | undefined }): string {
+  const { code, number } = splitPhone(a);
+  return [code, number].filter((part) => part !== '').join(' ');
 }
 
 /** Shipping cost of an order with `itemsTotal` worth of products in `zone`. */

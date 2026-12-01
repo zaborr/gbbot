@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button, Cell, Section } from '@telegram-apps/telegram-ui';
-import { mergeDelivery, type DeliveryAddress, type DeliveryExtra, type Order, type ShopConfig } from '@tma-shop/shared';
+import { fullPhone, mergeDelivery, type DeliveryAddress, type DeliveryExtra, type Order, type ShopConfig } from '@tma-shop/shared';
 import { Input, Textarea } from './Field.js';
-import { EMAIL_RE } from './AddressForm.js';
+import { EMAIL_RE, phoneCodeInput, phoneInput } from './AddressForm.js';
 import { api, ApiClientError } from '../api/client.js';
 import { cryptoAvailable, encryptAddress, loadOrderDetails, saveOrderDetails } from '../lib/addressCrypto.js';
 import { t } from '../i18n/index.js';
@@ -18,7 +18,7 @@ function lines(a: DeliveryAddress): string[] {
     [a.postalCode, a.city].filter(Boolean).join(' '),
     [a.region, a.country].filter(Boolean).join(', '),
     a.email ? `✉ ${a.email}` : '',
-    a.phone ? `☎ ${a.phone}` : '',
+    a.phone ? `☎ ${fullPhone(a)}` : '',
     a.notes ? `📝 ${a.notes}` : '',
   ].filter((line) => line.trim() !== '');
 }
@@ -41,6 +41,7 @@ export function OrderDetailsSection({
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export function OrderDetailsSection({
   const askPhone = !saved?.phone.trim();
   const emailBad = email.trim() !== '' && !EMAIL_RE.test(email.trim());
   const nothing = email.trim() === '' && phone.trim() === '' && notes.trim() === '';
+  const codeMissing = askPhone && phone.trim() !== '' && phoneCode === '';
 
   const send = async (): Promise<void> => {
     if (!shop.addressPublicKey || !shop.addressKeyFingerprint) return;
@@ -61,7 +63,7 @@ export function OrderDetailsSection({
     try {
       const extra: DeliveryExtra = {
         ...(askEmail && email.trim() ? { email: email.trim() } : {}),
-        ...(askPhone && phone.trim() ? { phone: phone.trim() } : {}),
+        ...(askPhone && phone.trim() ? { phoneCode, phone: phone.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
       await api.addOrderDetails(order.id, await encryptAddress(extra, shop.addressPublicKey, shop.addressKeyFingerprint));
@@ -72,6 +74,7 @@ export function OrderDetailsSection({
       }
       setEmail('');
       setPhone('');
+      setPhoneCode('');
       setNotes('');
       setAdding(false);
       setDone(true);
@@ -124,13 +127,29 @@ export function OrderDetailsSection({
             />
           )}
           {askPhone && (
-            <Input
-              header={t('orderDetails.phone')}
-              type="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+            <>
+              <Input
+                header={t('details.phoneCode')}
+                type="tel"
+                placeholder="+34"
+                autoComplete="tel-country-code"
+                value={phoneCode}
+                status={codeMissing ? 'error' : 'default'}
+                onChange={(e) => setPhoneCode(phoneCodeInput(e.target.value))}
+              />
+              <Input
+                header={t('orderDetails.phone')}
+                type="tel"
+                placeholder="600 123 456"
+                autoComplete="tel-national"
+                value={phone}
+                onChange={(e) => {
+                  const next = phoneInput({ phoneCode }, e.target.value);
+                  setPhoneCode(next.phoneCode);
+                  setPhone(next.phone);
+                }}
+              />
+            </>
           )}
           <Textarea header={t('orderDetails.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
           {error && (
@@ -139,7 +158,7 @@ export function OrderDetailsSection({
             </Cell>
           )}
           <div style={{ display: 'flex', gap: 8, padding: 16 }}>
-            <Button size="s" disabled={busy || nothing || emailBad} loading={busy} onClick={() => void send()}>
+            <Button size="s" disabled={busy || nothing || emailBad || codeMissing} loading={busy} onClick={() => void send()}>
               {t('orderDetails.send')}
             </Button>
             <Button size="s" mode="plain" onClick={() => setAdding(false)}>

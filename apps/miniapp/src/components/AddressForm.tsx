@@ -2,6 +2,7 @@ import { Section } from '@telegram-apps/telegram-ui';
 import { Input, Textarea } from './Field.js';
 import {
   ENCRYPTED_FIELDS,
+  splitPhone,
   type CheckoutFields,
   type DeliveryAddress,
   type FieldMode,
@@ -17,9 +18,36 @@ export const EMPTY_ADDRESS: DeliveryAddress = {
   city: '',
   region: '',
   country: '',
+  phoneCode: '',
   phone: '',
   notes: '',
 };
+
+/** What the country code field keeps: '+' and up to 4 digits. */
+export function phoneCodeInput(typed: string): string {
+  const digits = typed.replace(/\D/g, '').slice(0, 4);
+  return digits === '' ? '' : `+${digits}`;
+}
+
+/**
+ * The phone field as typed. A number pasted with its country code (+34…,
+ * 0034…) and no code yet fills both fields.
+ */
+export function phoneInput(current: { phoneCode?: string | undefined }, typed: string): { phoneCode: string; phone: string } {
+  const code = current.phoneCode ?? '';
+  if (code === '' && /^(\+|00)\d/.test(typed.trim())) {
+    const split = splitPhone({ phone: typed });
+    if (split.code !== '') return { phoneCode: split.code, phone: split.number };
+  }
+  return { phoneCode: code, phone: typed.replace(/[^\d\s()-]/g, '') };
+}
+
+/** Details remembered from before the code had its own field: split. */
+export function withPhoneCode(a: DeliveryAddress): DeliveryAddress {
+  if ((a.phoneCode ?? '') !== '' || a.phone.trim() === '') return a;
+  const split = splitPhone(a);
+  return split.code === '' ? a : { ...a, phoneCode: split.code, phone: split.number };
+}
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,6 +76,7 @@ export function detailsProblem(a: DeliveryAddress, fields: CheckoutFields): Mess
   }
   const email = (a.email ?? '').trim();
   if (fields.email !== 'off' && email !== '' && !EMAIL_RE.test(email)) return 'cart.badEmail';
+  if (fields.phone !== 'off' && a.phone.trim() !== '' && (a.phoneCode ?? '').trim() === '') return 'cart.needPhoneCode';
   return null;
 }
 
@@ -65,6 +94,7 @@ export function cleanDetails(a: DeliveryAddress, fields: CheckoutFields, shippin
     city: postal(a.city),
     region: postal(a.region),
     country: postal(a.country),
+    phoneCode: keep('phone') === '' ? '' : (a.phoneCode ?? '').trim(),
     phone: keep('phone'),
     notes: keep('notes'),
   };
@@ -136,7 +166,24 @@ export function DetailsFields({
         />
       )}
       {fields.phone !== 'off' && (
-        <Input header={label(LABELS.phone, fields.phone)} type="tel" value={value.phone} onChange={set('phone')} />
+        <>
+          <Input
+            header={label('details.phoneCode', fields.phone)}
+            type="tel"
+            placeholder="+34"
+            autoComplete="tel-country-code"
+            value={value.phoneCode ?? ''}
+            onChange={(e) => onChange({ ...value, phoneCode: phoneCodeInput(e.target.value) })}
+          />
+          <Input
+            header={label(LABELS.phone, fields.phone)}
+            type="tel"
+            placeholder="600 123 456"
+            autoComplete="tel-national"
+            value={value.phone}
+            onChange={(e) => onChange({ ...value, ...phoneInput(value, e.target.value) })}
+          />
+        </>
       )}
       {fields.notes !== 'off' && (
         <Textarea header={label(LABELS.notes, fields.notes)} value={value.notes} onChange={set('notes')} />

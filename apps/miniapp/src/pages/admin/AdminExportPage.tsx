@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Cell, List, Section } from '@telegram-apps/telegram-ui';
-import { goodsStatus, isSaleStatus, type ExportRequest, type ExportScope, type Order } from '@tma-shop/shared';
+import { fullPhone, goodsStatus, isSaleStatus, splitPhone, type ExportRequest, type ExportScope, type Order } from '@tma-shop/shared';
 import { api, ApiClientError } from '../../api/client.js';
 import { Input } from '../../components/Field.js';
 import { decryptOrderDetails, loadPrivateKey } from '../../lib/addressCrypto.js';
@@ -222,6 +222,7 @@ function AdminExport({ part }: { part: 'files' | 'shipping' }): React.JSX.Elemen
           t('csv.city'),
           t('csv.region'),
           t('csv.country'),
+          t('csv.phoneCode'),
           t('csv.phone'),
           t('csv.notes'),
           t('csv.items'),
@@ -246,7 +247,7 @@ function AdminExport({ part }: { part: 'files' | 'shipping' }): React.JSX.Elemen
               [a.postalCode, a.city].filter(Boolean).join(' '),
               [a.region, a.country].filter(Boolean).join(', '),
               a.email,
-              a.phone,
+              fullPhone(a),
               a.notes,
             ]
               .filter((line) => line && line.trim() !== '')
@@ -266,7 +267,8 @@ function AdminExport({ part }: { part: 'files' | 'shipping' }): React.JSX.Elemen
             a.city,
             a.region,
             a.country,
-            a.phone,
+            splitPhone(a).code,
+            splitPhone(a).number,
             a.notes,
             items,
           ]);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Cell, Section } from '@telegram-apps/telegram-ui';
-import type { DeliveryAddress, Order } from '@tma-shop/shared';
+import { fullPhone, splitPhone, type DeliveryAddress, type Order } from '@tma-shop/shared';
 import { copyText } from '../../lib/clipboard.js';
 import { decryptOrderDetails, loadPrivateKey, type OrderDetails } from '../../lib/addressCrypto.js';
 import { formatDate } from './common.js';
@@ -23,7 +23,7 @@ function addressLines(a: DeliveryAddress): string[] {
     [a.postalCode, a.city].filter(Boolean).join(' '),
     [a.region, a.country].filter(Boolean).join(', '),
     a.email ? `✉ ${a.email}` : '',
-    a.phone ? `☎ ${a.phone}` : '',
+    a.phone ? `☎ ${fullPhone(a)}` : '',
   ].filter((line) => line.trim() !== '');
 }
 
@@ -122,7 +122,8 @@ export function AddressSection({ order }: { order: Order }): React.JSX.Element |
         { key: 'city', label: 'addressSection.city', value: a.city },
         { key: 'region', label: 'addressSection.region', value: a.region },
         { key: 'country', label: 'addressSection.country', value: a.country },
-        { key: 'phone', label: 'addressSection.phone', value: a.phone },
+        { key: 'phoneCode', label: 'addressSection.phoneCode', value: splitPhone(a).code },
+        { key: 'phone', label: 'addressSection.phone', value: splitPhone(a).number },
         { key: 'email', label: 'addressSection.email', value: a.email ?? '' },
         { key: 'notes', label: 'addressSection.notesLabel', value: a.notes },
       ];
@@ -136,8 +137,11 @@ export function AddressSection({ order }: { order: Order }): React.JSX.Element |
           if (a.email?.trim() !== extra.email.trim()) unused.push(`✉ ${extra.email.trim()}`);
         }
         if (extra.phone?.trim()) {
-          if (!original.phone.trim()) added.add('phone');
-          if (a.phone.trim() !== extra.phone.trim()) unused.push(`☎ ${extra.phone.trim()}`);
+          if (!original.phone.trim()) {
+            added.add('phone');
+            added.add('phoneCode');
+          }
+          if (a.phone.trim() !== extra.phone.trim()) unused.push(`☎ ${fullPhone({ phone: extra.phone, phoneCode: extra.phoneCode })}`);
         }
         if (extra.notes?.trim()) added.add('notes');
       }
