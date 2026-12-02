@@ -285,7 +285,7 @@ describeDb('API integration', () => {
     const own = await request('/api/orders', {
       method: 'POST',
       headers: adminHeaders,
-      body: JSON.stringify({ contactUsername: '@ivan' }),
+      body: JSON.stringify({ contactUsername: '@ivan_admin' }),
     });
     expect(own.status).toBe(201);
     const { orderId: ownId } = (await own.json()) as { orderId: string };
