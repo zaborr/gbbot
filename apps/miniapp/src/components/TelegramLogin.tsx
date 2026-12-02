@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Button } from '@telegram-apps/telegram-ui';
 import { api, ApiClientError } from '../api/client.js';
 import { t } from '../i18n/index.js';
+import { copyText } from '../lib/clipboard.js';
+import { inTelegramBrowser } from '../lib/web.js';
 
 /** What the page was doing when it went to Telegram (it gets it back on return). */
 export type TelegramPurpose = 'login' | 'signup' | 'confirm' | 'reset' | 'manage';
@@ -40,13 +42,25 @@ export function TelegramLoginButton({
 }): React.JSX.Element {
   const [going, setGoing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // In Telegram's own browser it cannot work: say how to leave it.
+  const [stuck, setStuck] = useState(inTelegramBrowser);
+  if (stuck) return <OpenOutsideTelegram code={code} />;
   const start = (): void => {
     setGoing(true);
     setNote(null);
     const context: TelegramContext = code ? { p: purpose, c: code } : { p: purpose };
     void api
       .telegramLoginStart(JSON.stringify(context))
-      .then(({ url }) => window.location.assign(url))
+      .then(({ url }) => {
+        window.location.assign(url);
+        // Still here a few seconds later: something caught Telegram's page.
+        window.setTimeout(() => {
+          if (document.visibilityState === 'visible') {
+            setGoing(false);
+            setStuck(true);
+          }
+        }, 4000);
+      })
       .catch((err: unknown) => {
         setGoing(false);
         setNote(err instanceof ApiClientError ? err.message : t('error.title'));
@@ -58,6 +72,28 @@ export function TelegramLoginButton({
         {label ?? t('acct.telegramButton')}
       </Button>
       {note && <span className="gb-hint" style={{ textAlign: 'center' }}>{note}</span>}
+    </div>
+  );
+}
+
+/**
+ * Telegram's own browser: "Log in with Telegram" cannot work there. How to
+ * open the page in the phone's browser, and its address to copy (the
+ * invitation's, when signing up with one).
+ */
+function OpenOutsideTelegram({ code }: { code?: string | undefined }): React.JSX.Element {
+  const [copied, setCopied] = useState(false);
+  const address = `${window.location.origin}/${code ? `#/alta?c=${encodeURIComponent(code)}` : ''}`;
+  return (
+    <div style={{ padding: '8px 16px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span style={{ whiteSpace: 'pre-line' }}>{t('acct.inTelegramBrowser')}</span>
+      <Button
+        stretched
+        mode="bezeled"
+        onClick={() => void copyText(address).then((ok) => setCopied(ok))}
+      >
+        {copied ? t('acct.linkCopied') : t('acct.copyLink')}
+      </Button>
     </div>
   );
 }

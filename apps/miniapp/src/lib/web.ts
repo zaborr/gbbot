@@ -19,6 +19,17 @@ export function isWebMode(): boolean {
 }
 
 /** A customer on the web (signed in with a key), not an organiser. */
+/**
+ * Whether the page is open in Telegram's own browser (a link tapped in a
+ * chat), where "Log in with Telegram" cannot work: Telegram catches its own
+ * login page. It leaves its bridge object there, and says so in the browser's
+ * name on Android.
+ */
+export function inTelegramBrowser(): boolean {
+  const w = window as unknown as { TelegramWebviewProxy?: unknown; TelegramWebview?: unknown };
+  return w.TelegramWebviewProxy !== undefined || w.TelegramWebview !== undefined || /\bTelegram\b/i.test(navigator.userAgent);
+}
+
 export function isCustomerWeb(): boolean {
   return web && kind === 'customer';
 }
