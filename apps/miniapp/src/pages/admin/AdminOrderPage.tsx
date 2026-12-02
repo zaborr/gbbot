@@ -236,6 +236,9 @@ function AdminOrder(): React.JSX.Element {
                   : null,
                 // Marked by hand: by whom.
                 entry.by ? t('adminOrder.markedBy', { name: entry.by.name }) : null,
+                // With no payment from the customer: why (and whether it was their own order).
+                entry.byHand ? t('adminOrder.byHandReason', { reason: entry.byHand.reason }) : null,
+                entry.byHand?.own ? t('adminOrder.byHandOwn') : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -245,13 +248,22 @@ function AdminOrder(): React.JSX.Element {
               after={`${entry.type === 'refund' ? '−' : '+'}${money(entry.amount)}`}
               multiline
             >
-              {entry.type === 'refund' ? t('adminOrder.refundSent') : t('adminOrder.paymentReceived')}
+              {entry.type === 'refund'
+                ? t('adminOrder.refundSent')
+                : entry.byHand
+                  ? t('adminOrder.paidByHand')
+                  : t('adminOrder.paymentReceived')}
             </Cell>
           ))}
         </Section>
       )}
 
-      <ActionsSection order={o} actions={actions} onDeleted={() => navigate(to('/admin/orders'))} />
+      <ActionsSection
+        order={o}
+        actions={actions}
+        canOwn={shop.data?.canOwn ?? false}
+        onDeleted={() => navigate(to('/admin/orders'))}
+      />
     </List>
   );
 }
@@ -332,10 +344,12 @@ function ChangeRequestSection({
 function ActionsSection({
   order,
   actions,
+  canOwn,
   onDeleted,
 }: {
   order: Order;
   actions: AdminActions;
+  canOwn: boolean;
   onDeleted: () => void;
 }): React.JSX.Element {
   const money = (amount: number): string => formatPrice(amount, order.currency);
@@ -345,11 +359,15 @@ function ActionsSection({
   const [shipping, setShipping] = useState(false);
   const next = ADMIN_STATUS_CHANGES[order.status];
   const [reducing, setReducing] = useState(false);
+  // Marking it paid with no payment from the customer: a reason first.
+  const [byHand, setByHand] = useState(false);
+  const [reason, setReason] = useState('');
+  const byHandTotal = order.paymentLog.reduce((sum, entry) => sum + (entry.byHand ? entry.amount : 0), 0);
 
   /** Changes the status; the bot tells the customer, with the note if there is one. */
   const setStatus = async (
     status: Order['status'],
-    more: { trackingNumber?: string; carrier?: string; force?: boolean } = {},
+    more: { trackingNumber?: string; carrier?: string; force?: boolean; reason?: string } = {},
   ): Promise<void> => {
     const text = note.trim();
     await api.adminSetOrderStatus(id, status, { ...(text ? { note: text } : {}), ...more });
@@ -370,6 +388,40 @@ function ActionsSection({
         />
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 16 }}>
+        {order.status === 'pending' && order.amountDue > 0 && canOwn && !byHand && (
+          <Button stretched mode="bezeled" onClick={() => setByHand(true)}>
+            {t('actions.paidByHand', { amount: money(order.amountDue) })}
+          </Button>
+        )}
+        {order.status === 'pending' && order.amountDue > 0 && canOwn && byHand && (
+          <>
+            <span className="gb-hint">{t('actions.paidByHandHint')}</span>
+            <Input
+              header={t('actions.paidByHandReason')}
+              placeholder={t('actions.paidByHandPlaceholder')}
+              value={reason}
+              maxLength={200}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <Button
+              stretched
+              mode="filled"
+              disabled={reason.trim() === ''}
+              onClick={() =>
+                void twoTap(`byhand:${id}`, async () => {
+                  await setStatus('paid', { reason: reason.trim() });
+                  setByHand(false);
+                  setReason('');
+                })
+              }
+            >
+              {tapLabel(`byhand:${id}`, t('actions.paidByHandConfirm', { amount: money(order.amountDue) }))}
+            </Button>
+            <Button stretched mode="plain" onClick={() => setByHand(false)}>
+              {t('common.cancel')}
+            </Button>
+          </>
+        )}
         {order.status === 'awaiting_payment' && (
           <>
             <Button
@@ -448,6 +500,10 @@ function ActionsSection({
           >
             {tapLabel(`delivered:${id}`, t('actions.markDelivered'))}
           </Button>
+        )}
+        {/* Part of what counts as paid never arrived: not to be sent back. */}
+        {order.amountDue < 0 && byHandTotal > 0 && (
+          <span className="gb-hint">{t('actions.refundByHandWarning', { amount: money(byHandTotal) })}</span>
         )}
         {order.amountDue < 0 && (
           <Button
