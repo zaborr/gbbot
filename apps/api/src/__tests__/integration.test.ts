@@ -408,7 +408,7 @@ describeDb('API integration', () => {
       const res = await request(`/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         headers: adminAuth,
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, reason: 'test' }),
       });
       expect(res.status).toBe(200);
     }
