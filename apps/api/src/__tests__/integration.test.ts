@@ -276,11 +276,34 @@ describeDb('API integration', () => {
     };
     expect(seen.paymentLog.at(-1)).not.toHaveProperty('byHand');
 
-    // Order is now paid, stock decremented 10 → 8
+    // Their own order: allowed, and flagged as such.
+    await request('/api/cart/items', {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ productId, quantity: 1 }),
+    });
+    const own = await request('/api/orders', {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contactUsername: '@ivan_admin' }),
+    });
+    expect(own.status).toBe(201);
+    const { orderId: ownId } = (await own.json()) as { orderId: string };
+    const ownPaid = await request(`/api/admin/orders/${ownId}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ status: 'paid', reason: 'my own, paid later' }),
+    });
+    expect(ownPaid.status).toBe(200);
+    const [ownRow] = await db.select().from(orders).where(eq(orders.id, ownId));
+    expect(ownRow!.status).toBe('paid');
+    expect(ownRow!.paymentLog.at(-1)).toMatchObject({ by: { id: ADMIN_ID }, byHand: { own: true } });
+
+    // Both paid: stock decremented 10 → 8 → 7
     const after = await request(`/api/orders/${orderId}`, { headers: auth });
     expect(((await after.json()) as { status: string }).status).toBe('paid');
     const prod = await request(`/api/products/${productId}`);
-    expect(((await prod.json()) as { stock: number }).stock).toBe(8);
+    expect(((await prod.json()) as { stock: number }).stock).toBe(7);
   });
 
   it('lets the customer edit an unpaid order at once, without approval', async () => {
