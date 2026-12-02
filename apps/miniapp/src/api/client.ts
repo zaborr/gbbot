@@ -1581,7 +1581,7 @@ export class ApiClient {
   adminSetOrderStatus(
     orderId: string,
     status: Order['status'],
-    extra: { note?: string; trackingNumber?: string; carrier?: string; force?: boolean } = {},
+    extra: { note?: string; trackingNumber?: string; carrier?: string; force?: boolean; reason?: string } = {},
   ): Promise<Order> {
     return this.request<Order>(`/admin/orders/${orderId}`, {
       method: 'PATCH',

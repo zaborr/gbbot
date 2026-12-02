@@ -239,7 +239,7 @@ export function toOrderItemDTO(row: OrderItemRow): OrderItem {
 export function toOrderDTO(
   row: OrderRow,
   items: OrderItemRow[],
-  /** For the organisers: who marked each payment by hand stays in the log. */
+  /** For the organisers: who marked each payment by hand (and why) stays in the log. */
   organisers = false,
 ): Order {
   return {
@@ -300,7 +300,7 @@ export function toOrderDTO(
           })),
         }
       : null,
-    paymentLog: organisers ? row.paymentLog : row.paymentLog.map(({ by: _by, ...entry }) => entry),
+    paymentLog: organisers ? row.paymentLog : row.paymentLog.map(({ by: _by, byHand: _byHand, ...entry }) => entry),
     closedAt: row.closedAt?.toISOString() ?? null,
     anonymizedAt: row.anonymizedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),

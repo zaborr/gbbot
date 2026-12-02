@@ -471,6 +471,8 @@ export async function markOrderPaid(
     receivedInToken?: number;
     /** The organiser who marked it paid by hand. */
     by?: { id: number; name: string };
+    /** Marked paid with no payment from the customer: why (logged). */
+    byHandReason?: string;
   } = {},
 ): Promise<Order> {
   return db.transaction(async (tx) => {
@@ -520,6 +522,9 @@ export async function markOrderPaid(
       txHash: order.paymentTxHash ?? reference,
       at: new Date().toISOString(),
       ...(options.by ? { by: options.by } : {}),
+      ...(options.byHandReason !== undefined
+        ? { byHand: { reason: options.byHandReason, own: options.by?.id === order.userId } }
+        : {}),
     };
 
     const [updated] = await tx
@@ -625,6 +630,10 @@ export interface StatusChange {
   force?: boolean | undefined;
   /** The organiser making the change (kept when it marks a payment). */
   by?: { id: number; name: string } | undefined;
+  /** Why an unpaid order is marked paid by hand (required then). */
+  reason?: string | undefined;
+  /** Whether they have the GB administrators' powers (needed to mark an unpaid order paid). */
+  canOwn?: boolean | undefined;
 }
 
 /**
@@ -654,10 +663,17 @@ export async function changeOrderStatus(
   const note = change.note?.trim() || null;
 
   if (change.status === 'paid') {
+    // Nothing sent by the customer: marked paid by hand, with a reason, by an administrator.
+    const byHand = previous === 'pending';
+    if (byHand) {
+      if (!change.canOwn) throw ApiError.forbidden("Only the GB's administrators can do this");
+      if (!change.reason?.trim()) throw ApiError.badRequest('reason_required', 'Say why it is marked paid with no payment');
+    }
     const order = await markOrderPaid(db, orderId, row.paymentTxHash ?? 'manual', {
       checkStock: !change.force,
       note,
       ...(change.by ? { by: change.by } : {}),
+      ...(byHand ? { byHandReason: change.reason!.trim() } : {}),
     });
     return { order, previous };
   }
