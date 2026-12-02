@@ -1052,10 +1052,33 @@ export function adminRoutes(): Hono<AppBindings> {
     zValidator('json', updateOrderStatusRequest),
     async (c) => {
       const shop = c.get('shop');
+      const by = await organiser(c.get('db'), c.get('claims').sub);
       const { order, previous } = await changeOrderStatus(c.get('db'), shop.id, c.req.valid('param').id, {
         ...c.req.valid('json'),
-        by: await organiser(c.get('db'), c.get('claims').sub),
+        by,
+        canOwn: c.get('canOwn'),
       });
+      // Marked paid with no payment from the customer: the team and the platform hear who and why.
+      const reason = c.req.valid('json').reason?.trim();
+      const last = order.paymentLog.at(-1);
+      if (previous === 'pending' && order.status !== 'pending' && reason && last) {
+        const byHand = { reason, own: by.id === order.userId };
+        const ref = order.id.slice(0, 8);
+        const amount = formatMoney(last.amount, order.currency);
+        await notifyShopTeam(
+          c.get('db'),
+          c.get('env'),
+          shop,
+          (lang) =>
+            [
+              tr(lang, 'notice.paidByHand', { shop: shop.name, name: by.name, id: ref, amount, reason: byHand.reason }),
+              byHand.own ? tr(lang, 'notice.paidByHandOwn') : null,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          { platformToo: true },
+        );
+      }
       // The customer hears about it from the bot (best effort).
       if (order.status !== previous) {
         await notifyUsers(c.get('db'), botToken(c.get('env')), await customerChat(c, order), (lang) =>

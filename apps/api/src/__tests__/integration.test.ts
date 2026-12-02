@@ -253,14 +253,28 @@ describeDb('API integration', () => {
     const before = await request(`/api/orders/${orderId}`, { headers: auth });
     expect(((await before.json()) as { status: string }).status).toBe('pending');
 
-    // The organiser confirms the payment
+    // The organiser marks it paid by hand (the customer sent nothing): a reason is required.
     const admin = await authToken(ADMIN_ID, 'Ivan');
-    const confirm = await request(`/api/admin/orders/${orderId}`, {
+    const adminHeaders = { Authorization: `Bearer ${admin}`, 'content-type': 'application/json' };
+    const noReason = await request(`/api/admin/orders/${orderId}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${admin}`, 'content-type': 'application/json' },
+      headers: adminHeaders,
       body: JSON.stringify({ status: 'paid' }),
     });
+    expect(noReason.status).toBe(400);
+    const confirm = await request(`/api/admin/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ status: 'paid', reason: 'paid in cash' }),
+    });
     expect(confirm.status).toBe(200);
+    // Logged with who and why, for the organisers only.
+    const [row] = await db.select().from(orders).where(eq(orders.id, orderId));
+    expect(row!.paymentLog.at(-1)).toMatchObject({ by: { id: ADMIN_ID }, byHand: { reason: 'paid in cash', own: false } });
+    const seen = (await (await request(`/api/orders/${orderId}`, { headers: auth })).json()) as {
+      paymentLog: Array<Record<string, unknown>>;
+    };
+    expect(seen.paymentLog.at(-1)).not.toHaveProperty('byHand');
 
     // Order is now paid, stock decremented 10 → 8
     const after = await request(`/api/orders/${orderId}`, { headers: auth });
@@ -354,7 +368,7 @@ describeDb('API integration', () => {
     expect((await setStatus(orderId, { status: 'shipped' })).status).toBe(409);
 
     // Manual confirmation takes the stock.
-    const paid = await setStatus(orderId, { status: 'paid' });
+    const paid = await setStatus(orderId, { status: 'paid', reason: 'test' });
     expect(paid.status).toBe(200);
     expect(((await paid.json()) as { status: string }).status).toBe('paid');
     expect(await stock()).toBe(before - 1);
@@ -1198,7 +1212,7 @@ describeDb('API integration', () => {
     await request(`/api/admin/orders/${orderId}`, {
       method: 'PATCH',
       headers: admin,
-      body: JSON.stringify({ status: 'paid' }),
+      body: JSON.stringify({ status: 'paid', reason: 'test' }),
     });
     expect(await listed()).toMatchObject({ participants: 1 });
     expect(await money()).toMatchObject({ pot: 2000, fees: 2000 });
@@ -1275,7 +1289,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@alice_test' }),
     });
     const { orderId } = (await placed.json()) as { orderId: string };
-    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
     const before = (await goalTotals(db, [shopId])).get(shopId);
 
     const added = await request(`/api/orders/${orderId}/testings`, {
@@ -1356,7 +1370,7 @@ describeDb('API integration', () => {
     const { orderId } = (await placed.json()) as { orderId: string };
     try {
       // Paid with the first testing; the second joined later and not paid.
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       const added = await request(`/api/orders/${orderId}/testings`, {
         method: 'POST',
         headers: auth,
@@ -1493,7 +1507,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@alice_test' }),
     });
     const { orderId } = (await placed.json()) as { orderId: string };
-    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
     // Someone else takes part too (not offering a vial): the donor's contribution goes back.
     const dan = {
       Authorization: `Bearer ${await authToken(555000777, 'Dan')}`,
@@ -1507,7 +1521,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@dan_test' }),
     });
     const { orderId: danOrder } = (await danPlaced.json()) as { orderId: string };
-    await request(`/api/admin/orders/${danOrder}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${danOrder}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
 
     // Only once the GB is closed.
     expect((await request(`/api/admin/testings/${testingId}/draw`, { method: 'POST', headers: admin })).status).toBe(409);
@@ -1618,7 +1632,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       return { orderId, cart };
     };
     // Alice pays the fee and 5 more; Eve does not take part, but her unit counts too.
@@ -1715,7 +1729,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@alice_test' }),
     });
     const { orderId } = (await placed.json()) as { orderId: string };
-    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
     const give = (amount: number): Promise<Response> =>
       Promise.resolve(
         request(`/api/orders/${orderId}/donations`, {
@@ -1732,7 +1746,7 @@ describeDb('API integration', () => {
 
     const pay = (): Promise<Response> =>
       Promise.resolve(
-        request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) }),
+        request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) }),
       );
     // While the GB is open, too.
     expect((await give(1000)).status).toBe(200);
@@ -1819,7 +1833,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'shipped' }) });
       return { orderId, headers };
     };
@@ -1862,7 +1876,7 @@ describeDb('API integration', () => {
       expect((await join(alice)).status).toBe(200);
       const [waiting] = await db.select().from(orders).where(eq(orders.id, alice.orderId));
       expect(waiting).toMatchObject({ status: 'pending', resumeStatus: 'shipped' });
-      await request(`/api/admin/orders/${alice.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${alice.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       const [joined] = await db.select().from(orders).where(eq(orders.id, alice.orderId));
       expect(joined?.status).toBe('shipped');
 
@@ -2243,7 +2257,7 @@ describeDb('API integration', () => {
     });
     const { orderId } = (await placed.json()) as { orderId: string };
     try {
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       await request(`/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         headers: admin,
@@ -2328,7 +2342,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       people.push({ orderId, headers });
     }
     const [a, b, c] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
@@ -2386,7 +2400,7 @@ describeDb('API integration', () => {
       expect((aOrder?.total ?? 0) - (aOrder?.amountPaid ?? 0)).toBe(2000);
 
       for (const who of [a, b]) {
-        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       }
       // No deadline: time alone does not close paying; the organisers do.
       await advanceExtras(db, testEnv, new Date(t0 + 80 * 3600_000));
@@ -2471,7 +2485,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       people.push({ orderId, headers });
     }
     const [a, b, c] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
@@ -2577,7 +2591,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       people.push({ orderId, headers });
     }
     const [a, b, c] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
@@ -2602,7 +2616,7 @@ describeDb('API integration', () => {
       expect((await signUp(c, 2800)).status).toBe(200);
       await advanceExtras(db, testEnv, new Date(t0 + 28 * 3600_000));
       for (const who of [a, b]) {
-        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       }
       // Cid does not pay: closing leaves 13.33 missing, and the organisers choose that those who paid are asked.
       await request(`/api/admin/testings/${testingId}/extra/close`, { method: 'POST', headers: admin });
@@ -2646,7 +2660,7 @@ describeDb('API integration', () => {
       const [owed] = await db.select().from(orders).where(eq(orders.id, b.orderId));
       expect((owed?.total ?? 0) - (owed?.amountPaid ?? 0)).toBeGreaterThan(0);
       for (const who of [a, b]) {
-        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+        await request(`/api/admin/orders/${who.orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       }
       await advanceExtras(db, testEnv, new Date(t0 + 130 * 3600_000));
       const [done] = await db.select().from(testings).where(eq(testings.id, testingId));
@@ -2698,7 +2712,7 @@ describeDb('API integration', () => {
         body: JSON.stringify({ contactUsername: `@${name.toLowerCase()}_test` }),
       });
       const { orderId } = (await placed.json()) as { orderId: string };
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       return orderId;
     };
     const volunteer = await join(CUSTOMER_ID, 'Alice', true);
@@ -2832,7 +2846,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@alice_test' }),
     });
     const { orderId } = (await placed.json()) as { orderId: string };
-    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
 
     expect((await request(`/api/admin/testings/${testingId}/cancel`, { method: 'POST', headers: admin })).status).toBe(200);
     const [row] = await db.select().from(orders).where(eq(orders.id, orderId));
@@ -2882,7 +2896,7 @@ describeDb('API integration', () => {
     });
     const { orderId } = (await placed.json()) as { orderId: string };
     try {
-      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+      await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
       const joined = await request(`/api/orders/${orderId}/testings`, {
         method: 'POST',
         headers: auth,
@@ -3291,7 +3305,7 @@ describeDb('API integration', () => {
       body: JSON.stringify({ contactUsername: '@alice_test' }),
     });
     const { orderId } = (await placed.json()) as { orderId: string };
-    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid' }) });
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) });
     const [before] = await db.select().from(orders).where(eq(orders.id, orderId));
     const [item] = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
     const [productBefore] = await db.select().from(products).where(eq(products.id, productId));
@@ -4229,7 +4243,7 @@ describeDb('API integration', () => {
     const confirm = await request(`/api/admin/orders/${orderId}`, {
       method: 'PATCH',
       headers: adminAuth,
-      body: JSON.stringify({ status: 'paid' }),
+      body: JSON.stringify({ status: 'paid', reason: 'test' }),
     });
     expect(confirm.status).toBe(200);
     expect(((await confirm.json()) as { status: string }).status).toBe('paid');

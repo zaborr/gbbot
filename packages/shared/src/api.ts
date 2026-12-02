@@ -216,6 +216,11 @@ export const updateOrderStatusRequest = z.object({
   carrier: z.string().trim().max(60).optional(),
   /** Confirm a payment even though tracked stock no longer covers the order. */
   force: z.boolean().optional(),
+  /**
+   * Why an order the customer has not paid (nor sent a payment for) is marked
+   * paid by hand: required then, and logged with who did it.
+   */
+  reason: z.string().trim().max(200).optional(),
 });
 export type UpdateOrderStatusRequest = z.infer<typeof updateOrderStatusRequest>;
 

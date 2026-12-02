@@ -87,6 +87,11 @@ export const paymentLogEntry = z.object({
   at: z.string(),
   /** The organiser who marked it by hand (only the organisers see it). */
   by: z.object({ id: z.number(), name: z.string() }).optional(),
+  /**
+   * Marked paid by hand with no payment from the customer: why, and whether it
+   * was the organiser's own order (only the organisers see it).
+   */
+  byHand: z.object({ reason: z.string(), own: z.boolean() }).optional(),
 });
 export type PaymentLogEntry = z.infer<typeof paymentLogEntry>;
 

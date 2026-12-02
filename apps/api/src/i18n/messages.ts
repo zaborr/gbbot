@@ -328,6 +328,8 @@ const en = {
   'web.inviteForYou': '🎟️ {who} made you an invitation to open your web account. If you did not ask for it, tell the staff.',
   'bots.webNotice': '🤖 The bot is now {bot}. Open it in Telegram: your orders and lists are still there.',
   'bots.addByHand': '🤖 Add {bot} as administrator (no rights needed) in these groups, so it can check who is in them: {groups}',
+  'notice.paidByHand': '💵 {shop}: {name} marked order {id} as paid by hand, with no payment from the customer ({amount}). Reason: {reason}',
+  'notice.paidByHandOwn': '⚠️ It is their own order.',
 } as const;
 
 export type BotMessageKey = keyof typeof en;
@@ -648,6 +650,8 @@ const es: Record<BotMessageKey, string> = {
   'web.inviteForYou': '🎟️ {who} te ha creado una invitación para abrir tu cuenta web. Si no la pediste, avisa al staff.',
   'bots.webNotice': '🤖 El bot ahora es {bot}. Ábrelo en Telegram: tus pedidos y listas siguen ahí.',
   'bots.addByHand': '🤖 Añade {bot} como administrador (sin permisos) en estos grupos, para que pueda comprobar quién está: {groups}',
+  'notice.paidByHand': '💵 {shop}: {name} ha marcado como pagado a mano, sin pago del cliente, el pedido {id} ({amount}). Motivo: {reason}',
+  'notice.paidByHandOwn': '⚠️ Es su propio pedido.',
 };
 
 const it: Record<BotMessageKey, string> = {
@@ -966,6 +970,8 @@ const it: Record<BotMessageKey, string> = {
   'web.inviteForYou': '🎟️ {who} ti ha creato un invito per aprire il tuo account web. Se non l\'hai chiesto, avvisa lo staff.',
   'bots.webNotice': '🤖 Il bot ora è {bot}. Aprilo in Telegram: i tuoi ordini e le liste sono ancora lì.',
   'bots.addByHand': '🤖 Aggiungi {bot} come amministratore (senza permessi) in questi gruppi, così può controllare chi c\'è: {groups}',
+  'notice.paidByHand': '💵 {shop}: {name} ha segnato come pagato a mano, senza pagamento del cliente, l\'ordine {id} ({amount}). Motivo: {reason}',
+  'notice.paidByHandOwn': '⚠️ È un suo ordine.',
 };
 
 const pt: Record<BotMessageKey, string> = {
@@ -1284,6 +1290,8 @@ const pt: Record<BotMessageKey, string> = {
   'web.inviteForYou': '🎟️ {who} criou-te um convite para abrires a tua conta web. Se não pediste, avisa a equipa.',
   'bots.webNotice': '🤖 O bot agora é {bot}. Abre-o no Telegram: os teus pedidos e listas continuam lá.',
   'bots.addByHand': '🤖 Adiciona {bot} como administrador (sem permissões) nestes grupos, para poder verificar quem lá está: {groups}',
+  'notice.paidByHand': '💵 {shop}: {name} marcou como pago à mão, sem pagamento do cliente, a encomenda {id} ({amount}). Motivo: {reason}',
+  'notice.paidByHandOwn': '⚠️ É a sua própria encomenda.',
 };
 
 const dictionaries: Record<Lang, Record<BotMessageKey, string>> = { en, es, it, pt };
