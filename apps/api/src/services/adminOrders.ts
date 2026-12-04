@@ -1,5 +1,12 @@
-import { orderFeeFor, shipUnitsOf, shippingCost, type AdminCreateOrderRequest, type Order } from '@tma-shop/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import {
+  OFFLINE_CUSTOMER_BASE,
+  orderFeeFor,
+  shipUnitsOf,
+  shippingCost,
+  type AdminCreateOrderRequest,
+  type Order,
+} from '@tma-shop/shared';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import type { Database } from '../db/client.js';
 import { orderItems, orders, pendingOrders, products, shops, users } from '../db/schema.js';
@@ -10,7 +17,7 @@ import { TelegramApi } from '../telegram/api.js';
 import { botToken } from './activeBot.js';
 import { miniAppUrl } from './bot.js';
 import { languagesOf } from './notifications.js';
-import { buildOrderDraft, markOrderPaid, type DraftLine } from './orders.js';
+import { buildOrderDraft, markOrderPaid, parseEnvelope, type DraftLine } from './orders.js';
 import { orderLink } from './reminders.js';
 import type { ShopRow } from './shop.js';
 import { loadVariants, quantitiesByProduct, tieredPrice, lineStock } from './variants.js';
@@ -26,9 +33,11 @@ function whoKey(who: string): string {
 
 /**
  * The organisers make an order for someone: with the usual prices (VIP when
- * they are one) or set by hand, the GB's fee and the zone's shipping. The
- * address is added by the customer from the order (only they can encrypt it).
- * Someone who has not opened the bot yet gets it when they do.
+ * they are one) or set by hand, the GB's fee and the zone's shipping, and the
+ * details and address if they have them (encrypted on their device with the
+ * GB's key). Someone who has not opened the bot yet gets it when they do;
+ * someone with no Telegram at all (`offlineName`) gets it at once, under an
+ * id of their own, for the staff to follow.
  */
 export async function createOrderFor(
   db: Database,
@@ -36,12 +45,13 @@ export async function createOrderFor(
   shop: ShopRow,
   input: AdminCreateOrderRequest,
 ): Promise<CreateResult> {
+  // Checked now, so a wrong product or zone is said at once even when it waits.
+  await validate(db, shop, input);
+  if (input.offlineName !== null) return make(db, env, shop, await offlineCustomer(db, input.offlineName), input);
   const key = whoKey(input.who);
   const person = await db.query.users.findFirst({
     where: /^\d+$/.test(key) ? eq(users.telegramId, Number(key)) : sql`lower(${users.username}) = ${key}`,
   });
-  // Checked now, so a wrong product or zone is said at once even when it waits.
-  await validate(db, shop, input);
   if (!person) {
     await db.insert(pendingOrders).values({ shopId: shop.id, who: key, request: input });
     return { order: null, notified: false, pending: true };
@@ -49,7 +59,28 @@ export async function createOrderFor(
   return make(db, env, shop, person.telegramId, input);
 }
 
+/** A customer with no Telegram: a user of their own, above Telegram's ids. */
+async function offlineCustomer(db: Database, name: string): Promise<number> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const [last] = await db
+      .select({ id: sql<number>`max(${users.telegramId})` })
+      .from(users)
+      .where(gte(users.telegramId, OFFLINE_CUSTOMER_BASE));
+    const id = Math.max(Number(last?.id ?? 0), OFFLINE_CUSTOMER_BASE) + 1;
+    const [row] = await db.insert(users).values({ telegramId: id, firstName: name }).onConflictDoNothing().returning();
+    if (row) return id;
+  }
+  throw new Error('Could not make a customer with no Telegram');
+}
+
 async function validate(db: Database, shop: ShopRow, input: AdminCreateOrderRequest): Promise<void> {
+  if (input.encryptedAddress !== null) {
+    const envelope = parseEnvelope(input.encryptedAddress);
+    if (!envelope) throw ApiError.badRequest('address_required', 'Enter the delivery address');
+    if (envelope.kid !== shop.addressKeyFingerprint) {
+      throw ApiError.conflict('stale_key', 'The shop updated its security key. Please reopen the shop and try again.');
+    }
+  }
   const zones = shop.shippingZones.filter((z) => z.isActive);
   if (zones.length > 0 && !zones.some((z) => z.id === input.shippingZoneId)) {
     throw ApiError.badRequest('shipping_required', 'Choose a shipping zone');
@@ -121,6 +152,11 @@ async function make(
       shippingZoneName: zone?.name ?? null,
       currency: rows[0]?.currency ?? shop.currency,
       contactUsername: person?.username ?? null,
+      offlineName: input.offlineName,
+      via: input.via || null,
+      ...(input.encryptedAddress !== null
+        ? { encryptedAddress: input.encryptedAddress, addressKeyFingerprint: parseEnvelope(input.encryptedAddress)?.kid ?? null }
+        : {}),
     })
     .returning();
   if (!order) throw new Error('Failed to create order');
@@ -133,7 +169,7 @@ async function make(
       );
 
   let notified = false;
-  if (input.notify) {
+  if (input.notify && input.offlineName === null) {
     try {
       const telegram = new TelegramApi(botToken(env));
       const appUrl = await miniAppUrl(telegram).catch(() => null);

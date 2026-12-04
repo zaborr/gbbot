@@ -326,6 +326,10 @@ export const orders = pgTable('orders', {
   paymentExchange: jsonb('payment_exchange').$type<{ token: string; rate: number }>(),
   /** Customer's Telegram username (without @) given at checkout. */
   contactUsername: text('contact_username'),
+  /** A customer with no Telegram: their name (orders the staff make for them). */
+  offlineName: text('offline_name'),
+  /** Who brought the order (an intermediary), noted by the staff. */
+  via: text('via'),
   /** Shipment tracking number or link, set when the order is shipped. */
   trackingNumber: text('tracking_number'),
   /** Who carries it (Correos, GLS…), set when the order is shipped. */

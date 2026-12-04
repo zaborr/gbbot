@@ -183,6 +183,10 @@ export const order = z.object({
   paymentManual: z.boolean(),
   /** Customer's Telegram username (without @), given at checkout for contact. */
   contactUsername: z.string().nullable(),
+  /** A customer with no Telegram (an order the staff made for them): their name. */
+  offlineName: z.string().nullable(),
+  /** Who brought the order (an intermediary), when the staff noted it. */
+  via: z.string().nullable(),
   /** Shipment tracking number or link, set when the order is shipped. */
   trackingNumber: z.string().nullable(),
   carrier: z.string().nullable(),
@@ -271,7 +275,14 @@ export type LabelRequests = z.infer<typeof labelRequests>;
 
 /** The organisers make an order for someone (by @username or Telegram ID). */
 export const adminCreateOrderRequest = z.object({
-  who: z.string().trim().min(1).max(64),
+  /** Their @username or Telegram ID; empty for someone with no Telegram (`offlineName`). */
+  who: z.string().trim().max(64).default(''),
+  /** Someone with no Telegram: their name (the order is made at once, for the staff to follow). */
+  offlineName: z.string().trim().min(1).max(64).nullable().default(null),
+  /** Who brought it (an intermediary), for the staff. */
+  via: z.string().trim().max(64).nullable().default(null),
+  /** Their details and address, encrypted with the GB's key on the staff's device. */
+  encryptedAddress: z.string().max(20000).nullable().default(null),
   items: z
     .array(
       z.object({
@@ -288,5 +299,5 @@ export const adminCreateOrderRequest = z.object({
   /** Paid already (outside the bot): marked paid at once. */
   paid: z.boolean().default(false),
   notify: z.boolean().default(true),
-});
+}).refine((r) => r.who !== '' || r.offlineName !== null, { message: 'Say who the order is for', path: ['who'] });
 export type AdminCreateOrderRequest = z.infer<typeof adminCreateOrderRequest>;

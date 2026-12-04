@@ -5,6 +5,13 @@ import { isoDateTime } from './common.js';
 export const telegramUserId = z.number().int().positive();
 
 /**
+ * Customers with no Telegram (orders the staff make for them) get ids from
+ * here up: Telegram's own stay below 2^52, so they never meet.
+ */
+export const OFFLINE_CUSTOMER_BASE = 2 ** 52;
+export const isOfflineCustomer = (id: number): boolean => id >= OFFLINE_CUSTOMER_BASE;
+
+/**
  * Someone typed into an admin or organiser list: a Telegram id or an
  * @username (the "@" is optional).
  */
