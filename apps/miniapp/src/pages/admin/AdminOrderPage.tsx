@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Cell, List, Section } from '@telegram-apps/telegram-ui';
 import { Input, Textarea } from '../../components/Field.js';
+import { CopyableValue } from '../../components/CopyableValue.js';
 import { ADMIN_STATUS_CHANGES, RATE_SCALE, convertAmount, type Order, type ReducePreview } from '@tma-shop/shared';
 import { api } from '../../api/client.js';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -27,7 +28,6 @@ import { ShipmentCells } from '../../components/TrackingText.js';
 import { t, type MessageKey } from '../../i18n/index.js';
 import { OrderTracker } from '../../components/OrderStatus.js';
 
-const breakAll: React.CSSProperties = { wordBreak: 'break-all', whiteSpace: 'normal' };
 
 /** Everything about one order, with the admin actions that apply to it. */
 export function AdminOrderPage(): React.JSX.Element {
@@ -199,13 +199,7 @@ function AdminOrder(): React.JSX.Element {
         {o.paymentNetwork && <Cell after={o.paymentNetwork}>{t('adminOrder.lastMethod')}</Cell>}
         {o.paymentTxHash && (
           <Cell subtitle={o.paymentManual ? t('adminOrder.reference') : t('adminOrder.lastTx')} multiline>
-            {o.paymentTxUrl ? (
-              <a href={o.paymentTxUrl} target="_blank" rel="noreferrer" style={breakAll}>
-                {o.paymentTxHash}
-              </a>
-            ) : (
-              <span style={breakAll}>{o.paymentTxHash}</span>
-            )}
+            <CopyableValue value={o.paymentTxHash} href={o.paymentTxUrl} />
           </Cell>
         )}
         {o.paymentCheck && <PaymentCheckCell order={o} actions={actions} />}
@@ -243,7 +237,7 @@ function AdminOrder(): React.JSX.Element {
                 .filter(Boolean)
                 .join(' · ')}
               description={
-                entry.txHash && entry.txHash !== 'manual' ? <span style={breakAll}>{entry.txHash}</span> : undefined
+                entry.txHash && entry.txHash !== 'manual' ? <CopyableValue value={entry.txHash} /> : undefined
               }
               after={`${entry.type === 'refund' ? '−' : '+'}${money(entry.amount)}`}
               multiline

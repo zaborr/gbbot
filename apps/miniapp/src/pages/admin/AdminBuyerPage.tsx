@@ -14,6 +14,7 @@ import { PageTitle } from '../../components/PageTitle.js';
 import { OrderStatusChip } from '../../components/OrderStatus.js';
 import { useShopPath } from '../../providers/ShopProvider.js';
 import { AdminOnly, ErrorBanner, itemsSummary, useAdminActions } from './common.js';
+import { CopyableValue } from '../../components/CopyableValue.js';
 import { t, tn } from '../../i18n/index.js';
 
 /** One buyer of the GB: what they have, their cart, orders and testings, and a message to them. */
@@ -66,6 +67,9 @@ function AdminBuyer(): React.JSX.Element {
           }
         >
           <strong>{b.name}</strong>
+        </Cell>
+        <Cell subtitle={t('buyers.telegramIdLabel')} multiline>
+          <CopyableValue value={String(b.telegramId)} />
         </Cell>
         <Cell after={fmt(b.paid)}>{t('buyers.paidTotal')}</Cell>
         {b.owed > 0 && <Cell after={fmt(b.owed)}>{t('buyers.owedTotal')}</Cell>}

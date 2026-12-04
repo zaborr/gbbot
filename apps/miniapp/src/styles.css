@@ -914,3 +914,25 @@ html[data-theme='dark'] .gb-testing-badge--hot {
   border: 1px solid var(--tgui--link_color, #2481cc);
   white-space: pre-wrap;
 }
+
+/* Values to keep (hashes, references, IDs): selectable, wrapping, with copy and open buttons (components/CopyableValue.tsx). */
+.gb-selectable,
+.gb-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+  word-break: break-all;
+  white-space: normal;
+}
+
+.gb-copyable {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gb-copyable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
