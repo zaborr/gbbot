@@ -74,6 +74,8 @@ function AdminOrders(): React.JSX.Element {
       (query === '' ||
         order.id.toLowerCase().startsWith(query) ||
         (order.contactUsername ?? '').toLowerCase().includes(query) ||
+        (order.offlineName ?? '').toLowerCase().includes(query) ||
+        (order.via ?? '').toLowerCase().includes(query) ||
         order.items.some((item) => itemName(item).toLowerCase().includes(query))),
   );
 
@@ -135,7 +137,7 @@ function AdminOrders(): React.JSX.Element {
             after={formatPrice(order.total, order.currency)}
             multiline
           >
-            {`#${order.id.slice(0, 8)}${order.contactUsername ? ` · @${order.contactUsername}` : ''}`}
+            {`#${order.id.slice(0, 8)}${order.contactUsername ? ` · @${order.contactUsername}` : order.offlineName ? ` · 👤 ${order.offlineName}` : ''}`}
           </Cell>
         ))}
       </Section>

@@ -958,6 +958,10 @@ export class ApiClient {
 
   adminCreateOrder(input: {
     who: string;
+    /** Someone with no Telegram: their name (then `who` is empty). */
+    offlineName: string | null;
+    via: string | null;
+    encryptedAddress: string | null;
     items: Array<{ productId: string; variantId: string | null; quantity: number; unitPrice: number | null }>;
     shippingZoneId: string | null;
     paid: boolean;

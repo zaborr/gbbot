@@ -107,7 +107,9 @@ function AdminOrder(): React.JSX.Element {
         )}
         <Cell
           after={
-            o.contactUsername ? (
+            o.offlineName ? (
+              t('adminOrder.offlineCustomer', { name: o.offlineName })
+            ) : o.contactUsername ? (
               <a href={`https://t.me/${o.contactUsername}`} target="_blank" rel="noreferrer">
                 @{o.contactUsername}
               </a>
@@ -118,6 +120,7 @@ function AdminOrder(): React.JSX.Element {
         >
           {t('adminOrder.customer')}
         </Cell>
+        {o.via && <Cell after={o.via}>{t('adminOrder.via')}</Cell>}
         <Cell
           after={
             o.userId === null ? (

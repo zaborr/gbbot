@@ -239,7 +239,7 @@ function AdminExport({ part }: { part: 'files' | 'shipping' }): React.JSX.Elemen
           ].join(' · ');
           entries.push({
             id: o.id,
-            title: `#${o.id.slice(0, 8)}${o.contactUsername ? ` · @${o.contactUsername}` : ''}`,
+            title: `#${o.id.slice(0, 8)}${o.contactUsername ? ` · @${o.contactUsername}` : o.offlineName ? ` · 👤 ${o.offlineName}` : ''}`,
             text: [
               a.name,
               a.line1,
@@ -257,7 +257,7 @@ function AdminExport({ part }: { part: 'files' | 'shipping' }): React.JSX.Elemen
           rows.push([
             `#${o.id.slice(0, 8)}`,
             new Date(o.createdAt).toLocaleString(locale()),
-            o.contactUsername ? `@${o.contactUsername}` : '',
+            o.contactUsername ? `@${o.contactUsername}` : o.offlineName ? `👤 ${o.offlineName}${o.via ? ` (${o.via})` : ''}` : '',
             o.shippingZoneName ?? '',
             a.name,
             a.email ?? '',
