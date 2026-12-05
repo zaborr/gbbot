@@ -1,17 +1,10 @@
 import { Cell } from '@telegram-apps/telegram-ui';
 import { t } from '../i18n/index.js';
+import { CopyableValue } from './CopyableValue.js';
 
-const breakAll: React.CSSProperties = { wordBreak: 'break-all', whiteSpace: 'normal' };
-
-/** A shipment tracking number, or a link when it is one. */
+/** A shipment tracking number (or link): selectable, to copy, and to open when it is a link. */
 export function TrackingText({ value }: { value: string }): React.JSX.Element {
-  return /^https?:\/\//i.test(value) ? (
-    <a href={value} target="_blank" rel="noreferrer" style={breakAll}>
-      {value}
-    </a>
-  ) : (
-    <span style={breakAll}>{value}</span>
-  );
+  return <CopyableValue value={value} href={/^https?:\/\//i.test(value) ? value : null} />;
 }
 
 /** Carrier and tracking of a shipped order (nothing when neither is set). */

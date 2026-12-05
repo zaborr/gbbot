@@ -8,8 +8,8 @@ import { api } from '../api/client.js';
 import { shopPath } from '../providers/ShopProvider.js';
 import { ErrorBanner, useAdminActions } from './admin/common.js';
 import { t } from '../i18n/index.js';
+import { CopyableValue } from '../components/CopyableValue.js';
 
-const breakAll: React.CSSProperties = { wordBreak: 'break-all', whiteSpace: 'normal' };
 
 /**
  * Organisers and super-admins: a GB from a backup file. The receiving
@@ -117,12 +117,12 @@ export function ImportShopPage(): React.JSX.Element {
             {!hasWallets && <Cell multiline>{t('importGb.noWallets')}</Cell>}
             {preview.evmAddress && (
               <Cell subtitle="Base / Ethereum" multiline>
-                <span style={breakAll}>{preview.evmAddress}</span>
+                <CopyableValue value={preview.evmAddress} />
               </Cell>
             )}
             {preview.solanaAddress && (
               <Cell subtitle="Solana" multiline>
-                <span style={breakAll}>{preview.solanaAddress}</span>
+                <CopyableValue value={preview.solanaAddress} />
               </Cell>
             )}
             {preview.manualMethods.map((m) => (

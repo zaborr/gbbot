@@ -32,10 +32,10 @@ import { ErrorView } from '../components/ErrorView.js';
 import { useShopPath } from '../providers/ShopProvider.js';
 import { ShipmentCells } from '../components/TrackingText.js';
 import { locale, t } from '../i18n/index.js';
+import { CopyableValue } from '../components/CopyableValue.js';
 import { SecurityPhraseBadge } from '../components/SecurityPhrase.js';
 import { OrderStatusChip, OrderTracker } from '../components/OrderStatus.js';
 
-const breakAll: React.CSSProperties = { wordBreak: 'break-all', whiteSpace: 'normal' };
 const errorStyle: React.CSSProperties = { color: 'var(--tgui--destructive_text_color)' };
 
 /** Statuses whose order a customer can ask to modify (needs admin approval). */
@@ -312,13 +312,7 @@ function StatusDetail({ order }: { order: Order }): React.JSX.Element {
         >
           <Cell subtitle={t('order.method')}>{order.paymentNetwork ?? '—'}</Cell>
           <Cell subtitle={order.paymentManual ? t('order.reference') : t('order.transaction')} multiline>
-            {order.paymentTxUrl ? (
-              <a href={order.paymentTxUrl} target="_blank" rel="noreferrer" style={breakAll}>
-                {order.paymentTxHash}
-              </a>
-            ) : (
-              <span style={breakAll}>{order.paymentTxHash ?? '—'}</span>
-            )}
+            {order.paymentTxHash ? <CopyableValue value={order.paymentTxHash} href={order.paymentTxUrl} /> : '—'}
           </Cell>
         </Section>
       );
@@ -488,7 +482,7 @@ function CopyCell({
         </Button>
       }
     >
-      {breakText ? <span style={breakAll}>{value}</span> : value}
+      {breakText ? <span className="gb-selectable">{value}</span> : value}
     </Cell>
   );
 }
