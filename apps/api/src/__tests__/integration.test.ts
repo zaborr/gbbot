@@ -5207,10 +5207,50 @@ describeDb('API integration', () => {
       made.push(later!.id);
       const left = (await (await request('/api/admin/orders/pending', { headers: admin })).json()) as unknown[];
       expect(left).toEqual([]);
+
+      // Someone with no Telegram: made at once, under an id of their own, with who brought it.
+      send.mockClear();
+      const offline = await request('/api/admin/orders/create', {
+        method: 'POST',
+        headers: admin,
+        body: JSON.stringify({
+          offlineName: 'Marta',
+          via: '@middleman',
+          items: [{ productId: product!.id, quantity: 1 }],
+          shippingZoneId: zone?.id ?? null,
+          paid: true,
+        }),
+      });
+      expect(offline.status).toBe(201);
+      const offlineOrder = ((await offline.json()) as { order: { id: string; userId: number; status: string; offlineName: string; via: string } }).order;
+      made.push(offlineOrder.id);
+      expect(offlineOrder).toMatchObject({ status: 'paid', offlineName: 'Marta', via: '@middleman' });
+      expect(offlineOrder.userId).toBeGreaterThanOrEqual(2 ** 52);
+      expect(send).not.toHaveBeenCalled();
+      // Nobody at all: refused.
+      const nobody = await request('/api/admin/orders/create', {
+        method: 'POST',
+        headers: admin,
+        body: JSON.stringify({ items: [{ productId: product!.id, quantity: 1 }], shippingZoneId: zone?.id ?? null }),
+      });
+      expect(nobody.status).toBe(400);
+      // An address not encrypted with the GB's key: refused.
+      const badAddress = await request('/api/admin/orders/create', {
+        method: 'POST',
+        headers: admin,
+        body: JSON.stringify({
+          offlineName: 'Marta',
+          encryptedAddress: 'not-an-envelope',
+          items: [{ productId: product!.id, quantity: 1 }],
+          shippingZoneId: zone?.id ?? null,
+        }),
+      });
+      expect(badAddress.status).toBe(400);
     } finally {
       send.mockRestore();
       await db.delete(orderItems).where(inArray(orderItems.orderId, made.length ? made : ['00000000-0000-0000-0000-000000000000']));
       if (made.length) await db.delete(orders).where(inArray(orders.id, made));
+      await db.delete(users).where(sql`${users.telegramId} >= ${2 ** 52}`);
     }
   });
 

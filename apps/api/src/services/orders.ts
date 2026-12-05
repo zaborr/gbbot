@@ -125,7 +125,7 @@ interface AddressEnvelope {
   data: string;
 }
 
-function parseEnvelope(text: string): AddressEnvelope | null {
+export function parseEnvelope(text: string): AddressEnvelope | null {
   try {
     const value = JSON.parse(text) as Partial<AddressEnvelope>;
     const ok =

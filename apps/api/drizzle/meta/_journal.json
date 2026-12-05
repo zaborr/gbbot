@@ -645,6 +645,13 @@
       "when": 1797883200000,
       "tag": "0091_member_club",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797969600000,
+      "tag": "0092_offline_orders",
+      "breakpoints": true
     }
   ]
 }

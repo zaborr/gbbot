@@ -1,3 +1,4 @@
+import { isOfflineCustomer } from '@tma-shop/shared';
 /** Minimal Telegram Bot API client covering the methods the shop needs. */
 
 /** Inline keyboard under a message; `web_app` buttons open the Mini App. */
@@ -64,6 +65,9 @@ export class TelegramApi {
   }
 
   private async call<T>(method: string, body: unknown, attempt = 0): Promise<T> {
+    // Customers with no Telegram: nothing to send them.
+    const to = (body as { chat_id?: unknown; user_id?: unknown } | null)?.chat_id ?? (body as { user_id?: unknown } | null)?.user_id;
+    if (typeof to === 'number' && isOfflineCustomer(to)) throw new TelegramError(`Telegram ${method} skipped: no Telegram`, 400);
     const res = await this.fetchImpl(`${this.baseUrl}/bot${this.botToken}/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

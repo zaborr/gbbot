@@ -1,13 +1,23 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Cell, List, Section, Switch } from '@telegram-apps/telegram-ui';
-import type { Product } from '@tma-shop/shared';
+import { DEFAULT_CHECKOUT_FIELDS, type DeliveryAddress, type Product } from '@tma-shop/shared';
 import { api } from '../../api/client.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { Loader } from '../../components/Loader.js';
 import { ErrorView } from '../../components/ErrorView.js';
 import { Input } from '../../components/Field.js';
 import { formatPrice } from '../../lib/format.js';
+import { cryptoAvailable, encryptAddress } from '../../lib/addressCrypto.js';
+import {
+  AddressForm,
+  DetailsFields,
+  EMPTY_ADDRESS,
+  addressComplete,
+  cleanDetails,
+  detailsProblem,
+  effectiveFields,
+} from '../../components/AddressForm.js';
 import { activeVariants, hasVariants, lineName } from '../../lib/variants.js';
 import { productTitle } from '../../lib/localize.js';
 import { useShopPath } from '../../providers/ShopProvider.js';
@@ -45,6 +55,11 @@ function CreateOrder(): React.JSX.Element {
   const pending = useAsync(() => api.adminPendingOrders(), [reloadKey]);
   const actions = useAdminActions(() => setReloadKey((k) => k + 1));
   const [who, setWho] = useState('');
+  // Someone with no Telegram: their name, and the order is made at once.
+  const [offline, setOffline] = useState(false);
+  const [offlineName, setOfflineName] = useState('');
+  const [via, setVia] = useState('');
+  const [address, setAddress] = useState<DeliveryAddress>(EMPTY_ADDRESS);
   const [lines, setLines] = useState<Line[]>([]);
   const [search, setSearch] = useState('');
   const [zoneId, setZoneId] = useState<string | null>(null);
@@ -73,8 +88,25 @@ function CreateOrder(): React.JSX.Element {
     l.price.trim() !== '' && MONEY_RE.test(l.price.trim())
       ? cents(l.price)
       : (activeVariants(l.product).find((v) => v.id === l.variantId)?.price ?? l.product.price);
+  // Their details and address, when the staff have them (needed for someone with no Telegram and shipping).
+  const shipping = zones.length > 0;
+  const fields = effectiveFields(shop.data?.checkoutFields ?? DEFAULT_CHECKOUT_FIELDS, shipping);
+  const canEncrypt = Boolean(shop.data?.addressPublicKey && shop.data.addressKeyFingerprint) && cryptoAvailable();
+  const typedSomething = Object.entries(address).some(([field, value]) => field !== 'phoneCountry' && typeof value === 'string' && value.trim() !== '');
+  const withDetails = typedSomething || (offline && shipping);
+  const detailsWrong: string | null = !withDetails
+    ? null
+    : !canEncrypt
+      ? t('cart.noDeliveryYet')
+      : shipping && !addressComplete(address)
+        ? t('cart.needAddress')
+        : (() => {
+            const problem = detailsProblem(address, fields);
+            return problem ? t(problem) : null;
+          })();
   const bad =
-    who.trim() === '' ||
+    (offline ? offlineName.trim() === '' : who.trim() === '') ||
+    detailsWrong !== null ||
     lines.length === 0 ||
     lines.some((l) => !/^\d+$/.test(l.quantity) || Number(l.quantity) < 1 || (l.price.trim() !== '' && !MONEY_RE.test(l.price.trim()))) ||
     (zones.length > 0 && !zones.some((z) => z.id === zoneId));
@@ -82,8 +114,16 @@ function CreateOrder(): React.JSX.Element {
 
   const create = (): Promise<void> =>
     actions.run(async () => {
+      const config = shop.data;
+      const encryptedAddress =
+        withDetails && config?.addressPublicKey && config.addressKeyFingerprint
+          ? await encryptAddress(cleanDetails(address, fields, shipping), config.addressPublicKey, config.addressKeyFingerprint)
+          : null;
       const result = await api.adminCreateOrder({
-        who: who.trim(),
+        who: offline ? '' : who.trim(),
+        offlineName: offline ? offlineName.trim() : null,
+        via: via.trim() || null,
+        encryptedAddress,
         items: lines.map((l) => ({
           productId: l.product.id,
           variantId: l.variantId,
@@ -101,18 +141,38 @@ function CreateOrder(): React.JSX.Element {
       setDone(t('adminCreate.pendingDone'));
       setWho('');
       setLines([]);
+      setAddress(EMPTY_ADDRESS);
     });
 
   return (
     <List>
       <ErrorBanner message={actions.error} />
-      <Section header={t('adminCreate.title')} footer={t('adminCreate.whoFooter')}>
+      <Section header={t('adminCreate.title')} footer={offline ? t('adminCreate.offlineFooter') : t('adminCreate.whoFooter')}>
+        <div className="gb-tabs" role="tablist" style={{ padding: '8px 16px' }}>
+          <Button size="s" mode={offline ? 'bezeled' : 'filled'} onClick={() => setOffline(false)}>
+            {t('adminCreate.withTelegram')}
+          </Button>
+          <Button size="s" mode={offline ? 'filled' : 'bezeled'} onClick={() => setOffline(true)}>
+            {t('adminCreate.withoutTelegram')}
+          </Button>
+        </div>
+        {offline ? (
+          <Input header={t('adminCreate.offlineName')} value={offlineName} maxLength={64} onChange={(e) => setOfflineName(e.target.value)} />
+        ) : (
+          <Input
+            header={t('adminCreate.who')}
+            placeholder="@usuario"
+            autoCapitalize="none"
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+          />
+        )}
         <Input
-          header={t('adminCreate.who')}
-          placeholder="@usuario"
-          autoCapitalize="none"
-          value={who}
-          onChange={(e) => setWho(e.target.value)}
+          header={t('adminCreate.via')}
+          placeholder={t('adminCreate.viaPlaceholder')}
+          value={via}
+          maxLength={64}
+          onChange={(e) => setVia(e.target.value)}
         />
       </Section>
 
@@ -191,13 +251,23 @@ function CreateOrder(): React.JSX.Element {
         </Section>
       )}
 
+      <Section
+        header={t(offline && shipping ? 'adminCreate.details' : 'adminCreate.detailsOptional')}
+        footer={detailsWrong ?? t('adminCreate.detailsFooter')}
+      >
+        <DetailsFields value={address} onChange={setAddress} fields={fields} />
+      </Section>
+      {shipping && <AddressForm value={address} onChange={setAddress} />}
+
       <Section footer={done ?? t('adminCreate.footer')}>
         <Cell Component="label" multiline after={<Switch checked={paid} onChange={(e) => setPaid(e.target.checked)} />}>
           {t('adminCreate.paid')}
         </Cell>
-        <Cell Component="label" multiline after={<Switch checked={notify} onChange={(e) => setNotify(e.target.checked)} />}>
-          {t('adminCreate.notify')}
-        </Cell>
+        {!offline && (
+          <Cell Component="label" multiline after={<Switch checked={notify} onChange={(e) => setNotify(e.target.checked)} />}>
+            {t('adminCreate.notify')}
+          </Cell>
+        )}
         <div style={{ padding: 16 }}>
           <Button stretched disabled={bad} onClick={() => void create()}>
             {t('adminCreate.submit')}

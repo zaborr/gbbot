@@ -274,6 +274,8 @@ export function toOrderDTO(
     paymentExchange: row.paymentExchange ?? null,
     paymentManual: row.paymentMethodId?.startsWith(MANUAL_METHOD_PREFIX) ?? false,
     contactUsername: row.contactUsername,
+    offlineName: row.offlineName,
+    via: row.via,
     trackingNumber: row.trackingNumber,
     carrier: row.carrier,
     statusNote: row.statusNote,
