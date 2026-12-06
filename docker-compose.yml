@@ -2,6 +2,7 @@
 # (HTTPS certificates are obtained automatically for $DOMAIN).
 #
 #   cp deploy/.env.example .env      # fill it in
+#   docker network create edge       # once (shared with veweb)
 #   docker compose up -d --build
 #
 # For local development only the database is needed:
@@ -27,6 +28,13 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      default:
+      # veweb reads the payment hashes already used here, with a read-only
+      # user (see deploy/README.md).
+      edge:
+        aliases:
+          - gbbot-postgres
 
   api:
     build:
@@ -94,6 +102,8 @@ services:
       EXTRA_DOMAINS: ${EXTRA_DOMAINS:-}
       # Customer-only domains (none: a placeholder that serves nothing).
       WEB_DOMAINS: ${CUSTOMER_ONLY_DOMAINS:-${WEB_DOMAINS:-http://customer.invalid}}
+      # veweb's domain, passed on to veweb on the edge network (none: a placeholder).
+      VEWEB_DOMAIN: ${VEWEB_DOMAIN:-http://veweb.invalid}
     ports:
       - '80:80'
       - '443:443'
@@ -103,6 +113,16 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      - edge
+
+# Shared with veweb (the web without Telegram), which runs as its own project on
+# this server. Created once: docker network create edge (update.sh does it).
+networks:
+  edge:
+    external: true
+    name: edge
 
 volumes:
   pgdata:

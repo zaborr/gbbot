@@ -67,6 +67,13 @@
 	}
 }
 
+# veweb, the web without Telegram (VEWEB_DOMAIN in .env), runs as its own
+# project on this server and answers on the shared "edge" network. Its own
+# Caddy sets its security headers. None: a placeholder that serves nothing.
+{$VEWEB_DOMAIN:http://veweb.invalid} {
+	reverse_proxy veweb-web:80
+}
+
 # Internal site for an onion service running on the server (web administration).
 # Plain HTTP on a port that only the server itself can reach: the onion service
 # already encrypts and authenticates the connection. Not the bot's webhook.

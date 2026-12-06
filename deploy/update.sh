@@ -55,6 +55,8 @@ docker compose build creator
 
 say "Restarting"
 mkdir -p deploy/runtime
+# Network shared with veweb; created the first time.
+docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
 docker compose up -d
 if [ "$CADDY_BEFORE" != "$(git rev-parse HEAD:deploy/Caddyfile)" ]; then
   docker compose restart caddy

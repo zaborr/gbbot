@@ -20,11 +20,29 @@ Mini App y API van en el **mismo dominio**: la API en `/api` y el webhook de Tel
 git clone https://github.com/TU_USUARIO/TU_REPO.git && cd TU_REPO
 cp deploy/.env.example .env
 nano .env                      # DOMAIN, POSTGRES_PASSWORD, BOT_TOKEN, JWT_SECRET…
+docker network create edge     # red compartida con veweb (una sola vez)
 docker compose up -d --build
 docker compose logs -f api     # debe salir "Telegram webhook set to https://…"
 ```
 
 Después, en **@BotFather**: *Bot Settings → Menu Button* (y la Mini App, si la tienes creada) → `https://TU_DOMINIO`.
+
+## veweb en el mismo servidor
+
+veweb (la web sin Telegram) va en su propio proyecto de Docker y responde en la red `edge` como `veweb-web`. Este Caddy le pasa su dominio: pon `VEWEB_DOMAIN=tu.dominio` en `.env` y reinicia Caddy (`docker compose up -d caddy`). Sin `VEWEB_DOMAIN` no sirve nada.
+
+Para que veweb rechace los hashes de pago que ya usó el bot, crea un usuario de solo lectura:
+
+```bash
+docker compose exec -T postgres psql -U gb -d gb <<'SQL'
+create role veweb_ro login password 'CAMBIA_ESTO';
+grant connect on database gb to veweb_ro;
+grant usage on schema public to veweb_ro;
+grant select on orders to veweb_ro;
+SQL
+```
+
+y en veweb: `BOT_DATABASE_URL=postgres://veweb_ro:CAMBIA_ESTO@gbbot-postgres:5432/gb`.
 
 ## Actualizar
 
@@ -113,4 +131,4 @@ docker compose exec postgres psql -U gb -d gb   # consola SQL
 
 ## Desarrollo local
 
-Solo hace falta la base de datos: `docker compose up -d postgres`. Escucha en `127.0.0.1:5432`, usuario y base `gb`, contraseña `gb` si no hay `.env`. Después sigue los pasos del README principal.
+Solo hace falta la base de datos: `docker network create edge` (una vez) y `docker compose up -d postgres`. Escucha en `127.0.0.1:5432`, usuario y base `gb`, contraseña `gb` si no hay `.env`. Después sigue los pasos del README principal.
