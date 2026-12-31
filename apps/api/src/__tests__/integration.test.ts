@@ -348,6 +348,7 @@ describeDb('API integration', () => {
   });
 
   it('keeps the history of a paid order\'s changes: asked, rejected, withdrawn, approved', async () => {
+    const auth = { Authorization: `Bearer ${await authToken(CUSTOMER_ID, 'Alice')}`, 'content-type': 'application/json' };
     await request('/api/cart/items', {
       method: 'POST',
       headers: auth,
