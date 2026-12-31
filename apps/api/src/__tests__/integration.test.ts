@@ -347,6 +347,52 @@ describeDb('API integration', () => {
     await request(`/api/orders/${orderId}`, { method: 'DELETE', headers: auth });
   });
 
+  it('keeps the history of a paid order\'s changes: asked, rejected, withdrawn, approved', async () => {
+    await request('/api/cart/items', {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ productId, quantity: 1 }),
+    });
+    const create = await request('/api/orders', {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ contactUsername: '@test_user' }),
+    });
+    const { orderId } = (await create.json()) as { orderId: string };
+    const admin = { Authorization: `Bearer ${await authToken(ADMIN_ID, 'Ivan')}`, 'content-type': 'application/json' };
+    expect(
+      (await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'paid', reason: 'test' }) })).status,
+    ).toBe(200);
+    const ask = async (quantity: number) =>
+      request(`/api/orders/${orderId}/change`, {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ items: [{ productId, quantity }] }),
+      });
+    // Asked, then rejected by the staff.
+    expect((await ask(2)).status).toBe(200);
+    expect((await request(`/api/admin/orders/${orderId}/change/reject`, { method: 'POST', headers: admin })).status).toBe(200);
+    // Asked again, and withdrawn by the customer.
+    expect((await ask(3)).status).toBe(200);
+    expect((await request(`/api/orders/${orderId}/change`, { method: 'DELETE', headers: auth })).status).toBe(200);
+    // Asked once more, and approved.
+    expect((await ask(2)).status).toBe(200);
+    expect((await request(`/api/admin/orders/${orderId}/change/approve`, { method: 'POST', headers: admin })).status).toBe(200);
+    const seen = (await (await request(`/api/admin/orders/${orderId}`, { headers: admin })).json()) as {
+      changeLog: Array<{ type: string; items: string; before?: string; by?: { id: number } }>;
+    };
+    expect(seen.changeLog.map((e) => e.type)).toEqual(['requested', 'rejected', 'requested', 'withdrawn', 'requested', 'approved']);
+    expect(seen.changeLog[0]).toMatchObject({ items: expect.stringContaining('2 x '), before: expect.stringContaining('1 x ') });
+    expect(seen.changeLog[1]!.by?.id).toBe(ADMIN_ID);
+    expect(seen.changeLog[5]!.by?.id).toBe(ADMIN_ID);
+    // The customer sees the steps, not who decided.
+    const mine = (await (await request(`/api/orders/${orderId}`, { headers: auth })).json()) as { changeLog: Array<Record<string, unknown>> };
+    expect(mine.changeLog).toHaveLength(6);
+    expect(mine.changeLog[1]).not.toHaveProperty('by');
+    // Leave the stock as it was.
+    await request(`/api/admin/orders/${orderId}`, { method: 'PATCH', headers: admin, body: JSON.stringify({ status: 'cancelled' }) });
+  });
+
   it('rejects the webhook with a wrong secret', async () => {
     const res = await request('/webhook/telegram', {
       method: 'POST',

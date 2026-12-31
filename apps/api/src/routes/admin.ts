@@ -1197,14 +1197,16 @@ export function adminRoutes(): Hono<AppBindings> {
 
   // Customer change requests: approve (apply + tell them what to pay) or reject.
   app.post('/orders/:id/change/approve', zValidator('param', idParam), async (c) => {
-    const order = await approveOrderChange(c.get('db'), c.get('shopId'), c.req.valid('param').id);
+    const by = await organiser(c.get('db'), c.get('claims').sub);
+    const order = await approveOrderChange(c.get('db'), c.get('shopId'), c.req.valid('param').id, by);
     await notifyUsers(c.get('db'), botToken(c.get('env')), await customerChat(c, order), (lang) =>
       buildChangeDecisionMessage(lang, order, true),
     );
     return c.json(order);
   });
   app.post('/orders/:id/change/reject', zValidator('param', idParam), async (c) => {
-    const order = await clearOrderChange(c.get('db'), c.get('shopId'), c.req.valid('param').id);
+    const by = await organiser(c.get('db'), c.get('claims').sub);
+    const order = await clearOrderChange(c.get('db'), c.get('shopId'), c.req.valid('param').id, undefined, by);
     await notifyUsers(c.get('db'), botToken(c.get('env')), await customerChat(c, order), (lang) =>
       buildChangeDecisionMessage(lang, order, false),
     );
