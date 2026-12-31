@@ -28,6 +28,7 @@ import type {
   BotStatus,
   BotSwitchReason,
   CreatorAccountStatus,
+  OrderChangeLogEntry,
   OrderChangeRequest,
   OrderStatus,
   PaymentLogEntry,
@@ -350,6 +351,8 @@ export const orders = pgTable('orders', {
   stockApplied: boolean('stock_applied').notNull().default(false),
   /** Customer's pending modification, awaiting admin approval. */
   changeRequest: jsonb('change_request').$type<OrderChangeRequest>(),
+  /** What happened to the customer's changes (asked, withdrawn, rejected, approved…), oldest first. */
+  changeLog: jsonb('change_log').$type<OrderChangeLogEntry[]>().notNull().default([]),
   /** Confirmed payments and refunds, oldest first. */
   paymentLog: jsonb('payment_log').$type<PaymentLogEntry[]>().notNull().default([]),
   /** When it was delivered or cancelled; retention counts from here. */

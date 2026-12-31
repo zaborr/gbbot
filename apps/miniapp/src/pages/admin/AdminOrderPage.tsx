@@ -216,6 +216,38 @@ function AdminOrder(): React.JSX.Element {
 
       {o.changeRequest && <ChangeRequestSection order={o} actions={actions} />}
 
+      {o.changeLog.length > 0 && (
+        <Section header={t('adminOrder.changeLog')}>
+          {[...o.changeLog].reverse().map((entry, index) => (
+            <Cell
+              key={`${entry.at}-${index}`}
+              multiline
+              subtitle={[
+                formatDate(entry.at),
+                entry.by ? t('adminOrder.markedBy', { name: entry.by.name }) : null,
+                entry.reason ? t(entry.reason === 'cancelled' ? 'changeLog.reasonCancelled' : 'changeLog.reasonReduced') : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              description={
+                <>
+                  {entry.before !== undefined && (
+                    <span style={{ display: 'block' }}>
+                      {t('changeLog.before', { items: entry.before, total: money(entry.beforeTotal ?? 0) })}
+                    </span>
+                  )}
+                  <span style={{ display: 'block' }}>
+                    {t('changeLog.after', { items: entry.items, total: money(entry.total) })}
+                  </span>
+                </>
+              }
+            >
+              {t(`changeLog.${entry.type}`)}
+            </Cell>
+          ))}
+        </Section>
+      )}
+
       {o.paymentLog.length > 0 && (
         <Section header={t('adminOrder.history')}>
           {o.paymentLog.map((entry, index) => (

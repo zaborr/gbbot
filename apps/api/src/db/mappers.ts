@@ -303,6 +303,7 @@ export function toOrderDTO(
         }
       : null,
     paymentLog: organisers ? row.paymentLog : row.paymentLog.map(({ by: _by, byHand: _byHand, ...entry }) => entry),
+    changeLog: organisers ? row.changeLog : row.changeLog.map(({ by: _by, ...entry }) => entry),
     closedAt: row.closedAt?.toISOString() ?? null,
     anonymizedAt: row.anonymizedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),

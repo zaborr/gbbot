@@ -76,6 +76,27 @@ export const orderChangeRequest = z.object({
 export type OrderChangeRequest = z.infer<typeof orderChangeRequest>;
 
 /** A confirmed payment received, or a refund sent back to the customer. */
+/**
+ * One step in the life of a customer's change to their order: asked for,
+ * withdrawn, rejected, approved, applied at once (nothing paid yet) or
+ * dropped (the order was cancelled or made smaller meanwhile). `by` is the
+ * organiser who decided (only the organisers see it).
+ */
+export const orderChangeLogEntry = z.object({
+  at: z.string(),
+  type: z.enum(['requested', 'withdrawn', 'rejected', 'approved', 'applied', 'dropped']),
+  /** The products asked for, in one line ("2 x A | 1 x B"), and that total. */
+  items: z.string(),
+  total: z.number().int(),
+  /** The products and total the order had when it was asked for. */
+  before: z.string().optional(),
+  beforeTotal: z.number().int().optional(),
+  by: z.object({ id: z.number(), name: z.string() }).optional(),
+  /** Why it was dropped: the order was cancelled, or made smaller. */
+  reason: z.enum(['cancelled', 'reduced']).optional(),
+});
+export type OrderChangeLogEntry = z.infer<typeof orderChangeLogEntry>;
+
 export const paymentLogEntry = z.object({
   type: z.enum(['payment', 'refund']),
   /** In the order's currency. */
@@ -212,6 +233,8 @@ export const order = z.object({
   amountSubmitted: moneyAmount,
   /** Pending modification requested by the customer, if any. */
   changeRequest: orderChangeRequest.nullable(),
+  /** What happened to the customer's changes, oldest first. */
+  changeLog: z.array(orderChangeLogEntry),
   /** Confirmed payments and refunds, oldest first. */
   paymentLog: z.array(paymentLogEntry),
   /** When it was delivered or cancelled. */

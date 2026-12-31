@@ -14,6 +14,7 @@ import {
   type OrderStatus,
   type OrderChangeRequest,
   type PaymentLogEntry,
+  type OrderChangeLogEntry,
 } from '@tma-shop/shared';
 import type { Database } from '../db/client.js';
 import type { ShopRow } from './shop.js';
@@ -46,6 +47,17 @@ async function lockOrder(tx: Tx, where: SQL | undefined): Promise<OrderRow | und
 }
 
 /** Key of an order or cart line: product plus variant. */
+
+/** An order's products in one line, for the history of changes: "2 x A | 1 x B (red)". */
+function itemsLine(lines: ReadonlyArray<{ quantity: number; title: string; variantLabel?: string | null }>): string {
+  return lines.map((l) => `${l.quantity} x ${l.title}${l.variantLabel ? ` (${l.variantLabel})` : ''}`).join(' | ');
+}
+
+/** Adds a step to the history of the customer's changes. */
+function logChange(entry: Omit<OrderChangeLogEntry, 'at'>): SQL {
+  return sql`${orders.changeLog} || ${JSON.stringify([{ at: new Date().toISOString(), ...entry }])}::jsonb`;
+}
+
 export function lineKey(productId: string, variantId: string | null | undefined): string {
   return `${productId}:${variantId ?? ''}`;
 }
@@ -712,6 +724,16 @@ export async function changeOrderStatus(
       set.carrier = change.carrier?.trim() || null;
     }
     if (change.status === 'cancelled') {
+      if (locked.changeRequest) {
+        // An SQL append, where the row type expects the array.
+        set.changeLog = logChange({
+          type: 'dropped',
+          reason: 'cancelled',
+          items: itemsLine(locked.changeRequest.items),
+          total: locked.changeRequest.total,
+          ...(change.by ? { by: change.by } : {}),
+        }) as unknown as OrderChangeLogEntry[];
+      }
       set.changeRequest = null;
       set.amountSubmitted = 0;
       if (locked.stockApplied) {
@@ -1034,7 +1056,22 @@ export async function requestOrderChange(
   // Nothing paid yet: the change applies at once, no approval needed.
   // Only a testing's lines left: there must be some product.
   if (items.length === 0) throw ApiError.badRequest('empty_change', 'Keep at least one product (or ask the shop to cancel the order)');
-  if (direct) return applyUnpaidEdit(db, shopId, order.id, items);
+  if (direct) {
+    const applied = await applyUnpaidEdit(db, shopId, order.id, items);
+    await db
+      .update(orders)
+      .set({
+        changeLog: logChange({
+          type: 'applied',
+          items: itemsLine(items),
+          total: applied.total,
+          before: itemsLine(current),
+          beforeTotal: order.total,
+        }),
+      })
+      .where(eq(orders.id, order.id));
+    return applied;
+  }
 
   // Testings stay while the order still holds what they test.
   const testing = await testingAfterChange(db, order.id, linesOf(items), false);
@@ -1046,7 +1083,17 @@ export async function requestOrderChange(
   };
   const [updated] = await db
     .update(orders)
-    .set({ changeRequest, updatedAt: new Date() })
+    .set({
+      changeRequest,
+      changeLog: logChange({
+        type: 'requested',
+        items: itemsLine(items),
+        total: changeRequest.total,
+        before: itemsLine(current),
+        beforeTotal: order.total,
+      }),
+      updatedAt: new Date(),
+    })
     .where(eq(orders.id, order.id))
     .returning();
   if (!updated) throw new Error('Failed to update order');
@@ -1125,12 +1172,28 @@ export async function clearOrderChange(
   shopId: string,
   orderId: string,
   userId?: number,
+  /** The organiser rejecting it (kept in the history). */
+  by?: { id: number; name: string },
 ): Promise<Order> {
   const filters = [eq(orders.shopId, shopId), eq(orders.id, orderId)];
   if (userId !== undefined) filters.push(eq(orders.userId, userId));
+  const pending = (await db.select({ change: orders.changeRequest }).from(orders).where(and(...filters)))[0]?.change;
   const [updated] = await db
     .update(orders)
-    .set({ changeRequest: null, updatedAt: new Date() })
+    .set({
+      changeRequest: null,
+      ...(pending
+        ? {
+            changeLog: logChange({
+              type: userId !== undefined ? 'withdrawn' : 'rejected',
+              items: itemsLine(pending.items),
+              total: pending.total,
+              ...(by ? { by } : {}),
+            }),
+          }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(and(...filters))
     .returning();
   if (!updated) throw ApiError.notFound('Order not found');
@@ -1148,6 +1211,8 @@ export async function approveOrderChange(
   db: Database,
   shopId: string,
   orderId: string,
+  /** The organiser approving it (kept in the history). */
+  by?: { id: number; name: string },
 ): Promise<Order> {
   return db.transaction(async (tx) => {
     const order = await lockOrder(tx, and(eq(orders.shopId, shopId), eq(orders.id, orderId)));
@@ -1235,7 +1300,14 @@ export async function approveOrderChange(
     const status = order.status === 'paid' && total > order.amountPaid ? 'pending' : order.status;
     const [updated] = await tx
       .update(orders)
-      .set({ total, testing, changeRequest: null, status, updatedAt: new Date() })
+      .set({
+        total,
+        testing,
+        changeRequest: null,
+        changeLog: logChange({ type: 'approved', items: itemsLine(change.items), total, ...(by ? { by } : {}) }),
+        status,
+        updatedAt: new Date(),
+      })
       .where(eq(orders.id, order.id))
       .returning();
     if (!updated) throw new Error('Failed to update order');
@@ -1437,7 +1509,23 @@ export async function reduceOrder(
     const total = kept.reduce((sum, i) => sum + i.subtotal, 0) + order.fee + order.shipping + testing;
     const [updated] = await tx
       .update(orders)
-      .set({ total, testing, changeRequest: null, statusNote: reason, updatedAt: new Date() })
+      .set({
+        total,
+        testing,
+        changeRequest: null,
+        ...(order.changeRequest
+          ? {
+              changeLog: logChange({
+                type: 'dropped',
+                reason: 'reduced',
+                items: itemsLine(order.changeRequest.items),
+                total: order.changeRequest.total,
+              }),
+            }
+          : {}),
+        statusNote: reason,
+        updatedAt: new Date(),
+      })
       .where(eq(orders.id, order.id))
       .returning();
     if (!updated) throw new Error('Failed to update order');
